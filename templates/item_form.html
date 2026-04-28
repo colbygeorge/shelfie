@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }} · Shelfie{% endblock %}
+{% block content %}
+  <section class="card">
+    <h2>{{ title }}</h2>
+
+    {% if error %}
+      <p class="error">{{ error }}</p>
+    {% endif %}
+
+    <form method="post" class="item-form">
+      <label>
+        Name
+        <input type="text" name="name" value="{{ item['name'] }}" required>
+      </label>
+
+      <label>
+        Room
+        <input type="text" name="room" value="{{ item['room'] }}" placeholder="Garage, kitchen, attic...">
+      </label>
+
+      <label>
+        Category
+        <input type="text" name="category" value="{{ item['category'] }}" placeholder="Tools, cables, pantry...">
+      </label>
+
+      <label>
+        Quantity
+        <input type="number" min="1" name="quantity" value="{{ item['quantity'] }}" required>
+      </label>
+
+      <label>
+        Value Estimate
+        <input type="number" min="1" name="estimate" value="{{ item['estimate'] }}" required>
+      </label>
+
+      <label>
+        Next review date
+        <input type="date" name="next_review_date" value="{{ item['next_review_date'] }}">
+      </label>
+
+
+      <label>
+        Notes
+        <textarea name="notes" rows="4" placeholder="Optional notes">{{ item['notes'] }}</textarea>
+      </label>
+
+      <label>
+        Restock 
+        <input type="checkbox" name="restock" {% if item['restock'] %}checked{% endif %}>
+      </label>
+
+
+      <div class="form-actions">
+        <button type="submit">Save</button>
+        <a href="{{ url_for('index') }}">Cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}
