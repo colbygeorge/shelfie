@@ -1,28 +1,43 @@
 from __future__ import annotations
 
-import os, sqlite3
+import os
+import sqlite3
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
+
+import psycopg2
+from psycopg.rows import dict_now
 
 from flask import Flask, g, redirect, render_template, request, url_for
 
 BASE_DIR = Path(__file__).resolve().parent
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] =  os.environ.get("SECRET_KEY", "dev-secret-change-me")
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "shelfie-dev-super-secret-2026")
 DATABASE = os.environ.get("DATABASE_URL", "inventory.db")
 
 
-def get_db() -> sqlite3.Connection:
+def sql_param() -> str:
+    return "%s" if using_postgres() else "?"
+
+
+def using_postgres() -> bool:
+    return DATABASE.startswith("postgres://") or DATABASE.startswith("postgresql://")
+
+
+def get_db():
     if "db" not in g:
-        g.db = sqlite3.connect(DATABASE)
-        g.db.row_factory = sqlite3.Row
+        if using_postgres():
+            g.db = psycopg.connect(DATABASE, row_factory=dict_row)
+        else:
+            g.db = sqlite3.connect(DATABASE)
+            g.db.row_factory = sqlite3.Row
     return g.db
 
 
 @app.teardown_appcontext
-def close_db(exception: BaseException | None) -> None:
+def close_db(exception):
     db = g.pop("db", None)
     if db is not None:
         db.close()
@@ -30,22 +45,40 @@ def close_db(exception: BaseException | None) -> None:
 
 def init_db() -> None:
     db = get_db()
-    db.execute(
-        """
-        CREATE TABLE IF NOT EXISTS items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            room TEXT NOT NULL,
-            category TEXT NOT NULL,
-            quantity INTEGER NOT NULL DEFAULT 1,
-            notes TEXT DEFAULT '',
-            next_review_date TEXT DEFAULT '',
-            estimate INTEGER NOT NULL DEFAULT 0,
-            restock INTEGER NOT NULL DEFAULT 0
 
+    if using_postgres():
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS items (
+                id SERIAL PRIMARY KEY,
+                name TEXT NOT NULL,
+                room TEXT NOT NULL,
+                category TEXT NOT NULL,
+                quantity INTEGER NOT NULL DEFAULT 1,
+                notes TEXT DEFAULT '',
+                next_review_date TEXT DEFAULT '',
+                estimate INTEGER NOT NULL DEFAULT 0,
+                restock INTEGER NOT NULL DEFAULT 0
+            )
+            """
         )
-        """
-    )
+    else:
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                room TEXT NOT NULL,
+                category TEXT NOT NULL,
+                quantity INTEGER NOT NULL DEFAULT 1,
+                notes TEXT DEFAULT '',
+                next_review_date TEXT DEFAULT '',
+                estimate INTEGER NOT NULL DEFAULT 0,
+                restock INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+
     db.commit()
 
 
@@ -88,11 +121,13 @@ def add_item() -> str:
         elif form["quantity"] < 1:
             error = "Quantity must be at least 1."
         else:
+            placeholders = ", ".join([sql_param()] * 8)
+
             db = get_db()
             db.execute(
-                """
+                f"""
                 INSERT INTO items (name, room, category, quantity, notes, next_review_date, estimate, restock)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES ({placeholders})
                 """,
                 (
                     form["name"],
@@ -127,7 +162,8 @@ def add_item() -> str:
 def edit_item(item_id: int) -> str:
     init_db()
     db = get_db()
-    item = db.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+    p = sql_param()
+    item = db.execute(f"SELECT * FROM items WHERE id = {p}", (item_id,)).fetchone()
 
     if item is None:
         return "Item not found", 404
@@ -142,11 +178,13 @@ def edit_item(item_id: int) -> str:
         elif form["quantity"] < 1:
             error = "Quantity must be at least 1."
         else:
+            p = sql_parm()
+
             db.execute(
-                """
+                f"""
                 UPDATE items
-                SET name = ?, room = ?, category = ?, quantity = ?, notes = ?, next_review_date = ?, estimate = ?, restock = ?
-                WHERE id = ?
+                SET name = {p}, room = {p}, category = {p}, quantity = {p}, notes = {p}, next_review_date = {p}, estimate = {p}, restock = {p},
+                WHERE id = {p}
                 """,
                 (
                     form["name"],
@@ -172,7 +210,8 @@ def edit_item(item_id: int) -> str:
 def delete_item(item_id: int) -> Any:
     init_db()
     db = get_db()
-    db.execute("DELETE FROM items WHERE id = ?", (item_id,))
+    p = sql_param()
+    db.execute(f"DELETE FROM items WHERE id = {p}", (item_id,))
     db.commit()
     return redirect(url_for("index"))
 
