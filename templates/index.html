@@ -10,7 +10,57 @@
       {% endif %}
     </form>
   </section>
+<form method="get" class="filter-form">
+    <div>
+        <label for="q">Search</label>
+        <input
+            type="text"
+            id="q"
+            name="q"
+            value="{{ search }}"
+            placeholder="Search items..."
+        >
+    </div>
 
+    <div>
+        <label for="room">Room</label>
+        <input
+            type="text"
+            id="room"
+            name="room"
+            value="{{ selected_room }}"
+            placeholder="e.g. Garage"
+        >
+    </div>
+
+    <div>
+        <label for="category">Category</label>
+        <input
+            type="text"
+            id="category"
+            name="category"
+            value="{{ selected_category }}"
+            placeholder="e.g. Tools"
+        >
+    </div>
+
+    <div>
+        <label>
+            <input
+                type="checkbox"
+                name="restock"
+                value="1"
+                {% if restock_only %}checked{% endif %}
+            >
+            Needs Restock Only
+        </label>
+    </div>
+
+    <div>
+        <button type="submit">Apply Filters</button>
+        <a href="{{ url_for('index') }}">Clear</a>
+    </div>
+</form>
   <section class="card">
     {% if items %}
       <table>

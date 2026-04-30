@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-import psycopg2
-from psycopg.rows import dict_now
+import psycopg
+from psycopg.rows import dict_row
 
 from flask import Flask, g, redirect, render_template, request, url_for
 
@@ -85,27 +85,51 @@ def init_db() -> None:
 @app.route("/")
 def index() -> str:
     init_db()
-    search = request.args.get("q", "").strip()
     db = get_db()
 
-    if search:
-        pattern = f"%{search}%"
-        items = db.execute(
-            """
-            SELECT *
-            FROM items
-            WHERE name LIKE ?
-               OR room LIKE ?
-               OR category LIKE ?
-               OR notes LIKE ?
-            ORDER BY room ASC
-            """,
-            (pattern, pattern, pattern, pattern),
-        ).fetchall()
-    else:
-        items = db.execute("SELECT * FROM items ORDER BY room ASC").fetchall()
+    search = request.args.get("q", "").strip()
+    selected_room = request.args.get("room", "").strip()
+    selected_category = request.args.get("category", "").strip()
+    restock_only = request.args.get("restock", "") == "1"
 
-    return render_template("index.html", items=items, search=search)
+    query = "SELECT * FROM items"
+    conditions = []
+    params = []
+    p = sql_param()
+
+    if selected_room:
+        conditions.append(f"room = {p}")
+        params.append(selected_room)
+
+    if selected_category:
+        conditions.append(f"category = {p}")
+        params.append(selected_category)
+
+    if restock_only:
+        conditions.append("restock = 1")
+
+    if search:
+        conditions.append(
+            f"(name LIKE {p} OR room LIKE {p} OR category LIKE {p} OR notes LIKE {p})"
+        )
+        pattern = f"%{search}%"
+        params.extend([pattern, pattern, pattern, pattern])
+
+    if conditions:
+        query += " WHERE " + " AND ".join(conditions)
+
+    query += " ORDER BY room, name"
+
+    items = db.execute(query, tuple(params)).fetchall()
+
+    return render_template(
+        "index.html",
+        items=items,
+        search=search,
+        selected_room=selected_room,
+        selected_category=selected_category,
+        restock_only=restock_only,
+    )
 
 
 @app.route("/add", methods=["GET", "POST"])

@@ -167,3 +167,15 @@ td {
     padding: 6px 0;
   }
 }
+.filter-form {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+    align-items: end;
+}
+
+.filter-form div {
+    display: flex;
+    flex-direction: column;
+}
