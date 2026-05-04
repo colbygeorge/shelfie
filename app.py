@@ -22,14 +22,14 @@ app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "shelfie-dev-super-secre
 DATABASE = os.environ.get("DATABASE_URL", "inventory.db")
 
 
-@app.route("/setup-user")
-def setup_user():
-    init_db()
-    try:
-        create_user("colby2", "tennis")
-        return "User created."
-    except Exception as e:
-        return f"Error: {e}"
+# @app.route("/setup-user")
+# def setup_user():
+#     init_db()
+#     try:
+#         create_user("colby2", "tennis")
+#         return "User created."
+#     except Exception as e:
+#         return f"Error: {e}"
 
 
 def create_user(username: str, password: str) -> None:
