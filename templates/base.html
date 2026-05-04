@@ -6,6 +6,7 @@
     <title>{% block title %}Shelfie{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
   </head>
+
   <body>
     <main class="container">
       <header class="page-header">
@@ -13,8 +14,15 @@
           <h1><a href="{{ url_for('index') }}">Shelfie</a></h1>
           <p class="tagline">A tiny home inventory tracker.</p>
         </div>
-        <nav>
-          <a class="button" href="{{ url_for('add_item') }}">+ Add item</a>
+
+        <nav class="top-nav">
+          {% if g.user %}
+            <span class="user-info">Signed in as {{ g.user['username'] }}</span>
+            <a href="{{ url_for('logout') }}">Logout</a>
+            <a class="button" href="{{ url_for('add_item') }}">+ Add item</a>
+          {% else %}
+            <a href="{{ url_for('login') }}">Login</a>
+          {% endif %}
         </nav>
       </header>
 

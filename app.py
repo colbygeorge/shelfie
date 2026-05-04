@@ -9,13 +9,41 @@ from urllib.parse import urlparse
 import psycopg
 from psycopg.rows import dict_row
 
-from flask import Flask, g, redirect, render_template, request, url_for
+from functools import wraps
+
+from flask import Flask, flash, g, redirect, render_template, request, session, url_for
+
+from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = Path(__file__).resolve().parent
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "shelfie-dev-super-secret-2026")
 DATABASE = os.environ.get("DATABASE_URL", "inventory.db")
+
+
+@app.route("/setup-user")
+def setup_user():
+    init_db()
+    try:
+        create_user("colby2", "tennis")
+        return "User created."
+    except Exception as e:
+        return f"Error: {e}"
+
+
+def create_user(username: str, password: str) -> None:
+    db = get_db()
+    p = sql_param()
+
+    db.execute(
+        f"""
+        INSERT INTO users (username, password_hash)
+        VALUES ({p}, {p})
+        """,
+        (username, generate_password_hash(password)),
+    )
+    db.commit()
 
 
 def sql_param() -> str:
@@ -34,6 +62,71 @@ def get_db():
             g.db = sqlite3.connect(DATABASE)
             g.db.row_factory = sqlite3.Row
     return g.db
+
+
+def get_user_by_username(username: str):
+    db = get_db()
+    p = sql_param()
+    return db.execute(
+        f"SELECT * FROM users WHERE username = {p}",
+        (username,),
+    ).fetchone()
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped_view(**kwargs):
+        if g.user is None:
+            return redirect(url_for("login"))
+        return view(**kwargs)
+
+    return wrapped_view
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    init_db()
+    error = ""
+
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+
+        user = get_user_by_username(username)
+
+        if user is None:
+            error = "Unknown username."
+        elif not check_password_hash(user["password_hash"], password):
+            error = "Incorrect password."
+        else:
+            session.clear()
+            session["user_id"] = user["id"]
+            session["username"] = user["username"]
+            return redirect(url_for("index"))
+
+    return render_template("login.html", error=error)
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+
+@app.before_request
+def load_logged_in_user():
+    g.user = None
+
+    user_id = session.get("user_id")
+    if user_id is None:
+        return
+
+    db = get_db()
+    p = sql_param()
+    g.user = db.execute(
+        f"SELECT * FROM users WHERE id = {p}",
+        (user_id,),
+    ).fetchone()
 
 
 @app.teardown_appcontext
@@ -62,6 +155,16 @@ def init_db() -> None:
             )
             """
         )
+
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL
+            )
+            """
+        )
     else:
         db.execute(
             """
@@ -78,11 +181,21 @@ def init_db() -> None:
             )
             """
         )
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL
+            )
+            """
+        )
 
     db.commit()
 
 
 @app.route("/")
+@login_required
 def index() -> str:
     init_db()
     db = get_db()
@@ -122,6 +235,16 @@ def index() -> str:
 
     items = db.execute(query, tuple(params)).fetchall()
 
+    rooms = db.execute("SELECT DISTINCT room FROM items ORDER BY room").fetchall()
+    categories = db.execute("SELECT DISTINCT category FROM items ORDER BY category").fetchall()
+
+    room_list = [r["room"] for r in rooms]
+    category_list = [c["category"] for c in categories]
+
+    total_items = len(items)
+    total_value = sum(item["estimate"] for item in items)
+    restock_count = sum(1 for item in items if item["restock"])
+
     return render_template(
         "index.html",
         items=items,
@@ -129,6 +252,11 @@ def index() -> str:
         selected_room=selected_room,
         selected_category=selected_category,
         restock_only=restock_only,
+        rooms=room_list,
+        categories=category_list,
+        total_items=total_items,
+        total_value=total_value,
+        restock_count=restock_count,
     )
 
 
@@ -183,6 +311,7 @@ def add_item() -> str:
 
 
 @app.route("/item/<int:item_id>/edit", methods=["GET", "POST"])
+@login_required
 def edit_item(item_id: int) -> str:
     init_db()
     db = get_db()
@@ -231,6 +360,7 @@ def edit_item(item_id: int) -> str:
 
 
 @app.route("/item/<int:item_id>/delete", methods=["POST"])
+@login_required
 def delete_item(item_id: int) -> Any:
     init_db()
     db = get_db()

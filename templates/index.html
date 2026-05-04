@@ -1,106 +1,126 @@
 {% extends 'base.html' %}
 {% block title %}Shelfie{% endblock %}
 {% block content %}
-  <section class="card">
-    <form method="get" class="search-row">
-      <input type="text" name="q" value="{{ search }}" placeholder="Search by name, room, category, or notes">
-      <button type="submit">Search</button>
-      {% if search %}
-        <a href="{{ url_for('index') }}">Clear</a>
-      {% endif %}
-    </form>
-  </section>
-<form method="get" class="filter-form">
-    <div>
-        <label for="q">Search</label>
-        <input
-            type="text"
-            id="q"
-            name="q"
-            value="{{ search }}"
-            placeholder="Search items..."
-        >
-    </div>
-
-    <div>
-        <label for="room">Room</label>
-        <input
-            type="text"
-            id="room"
-            name="room"
-            value="{{ selected_room }}"
-            placeholder="e.g. Garage"
-        >
-    </div>
-
-    <div>
-        <label for="category">Category</label>
-        <input
-            type="text"
-            id="category"
-            name="category"
-            value="{{ selected_category }}"
-            placeholder="e.g. Tools"
-        >
-    </div>
-
-    <div>
-        <label>
+<div class="summary-bar">
+    <span><strong>{{ total_items }}</strong> items</span>
+    <span> | </span>
+    <span>Total: <strong>${{ total_value }}</strong></span>
+    <span> | </span>
+    <span>Restock: <strong>{{ restock_count }}</strong></span>
+</div>
+<section class="card">
+    <form method="get" class="filter-form">
+        <div>
+            <label for="q">Search</label>
             <input
-                type="checkbox"
-                name="restock"
-                value="1"
-                {% if restock_only %}checked{% endif %}
+                type="text"
+                id="q"
+                name="q"
+                value="{{ search }}"
+                placeholder="Search items..."
             >
-            Needs Restock Only
-        </label>
-    </div>
+        </div>
 
-    <div>
-        <button type="submit">Apply Filters</button>
-        <a href="{{ url_for('index') }}">Clear</a>
-    </div>
-</form>
+        <div>
+            <label for="room">Room</label>
+            <select id="room" name="room">
+                <option value="">All Rooms</option>
+                {% for room in rooms %}
+                    <option value="{{ room }}" {% if room == selected_room %}selected{% endif %}>
+                        {{ room }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div>
+            <label for="category">Category</label>
+            <select id="category" name="category">
+                <option value="">All Categories</option>
+                {% for category in categories %}
+                    <option value="{{ category }}" {% if category == selected_category %}selected{% endif %}>
+                        {{ category }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div>
+            <label>
+                <input
+                    type="checkbox"
+                    name="restock"
+                    value="1"
+                    {% if restock_only %}checked{% endif %}
+                >
+                Needs Restock Only
+            </label>
+        </div>
+
+        <div>
+            <button class="btn-primary" type="submit">Apply</button>
+            <a href="{{ url_for('index') }}" class="btn-secondary">Clear</a>
+        </div>
+    </form>
+</section>
+{% if selected_room or selected_category or restock_only or search %}
+<div class="active-filters">
+    <strong>Filters:</strong>
+
+    {% if search %}
+        Search: "{{ search }}"
+    {% endif %}
+
+    {% if selected_room %}
+        Room: {{ selected_room }}
+    {% endif %}
+
+    {% if selected_category %}
+        Category: {{ selected_category }}
+    {% endif %}
+
+    {% if restock_only %}
+        Needs Restock Only
+    {% endif %}
+</div>
+{% endif %}
   <section class="card">
     {% if items %}
       <table>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Room</th>
-            <th>Category</th>
-            <th>Qty</th>
-            <th>Next review</th>
-            <th>Estimate</th>
-            <th>Restock</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
         <tbody>
-          {% for item in items %}
-            <tr>
-              <td>
-                <strong>{{ item['name'] }}</strong>
-                {% if item['notes'] %}
-                  <div class="subtle">{{ item['notes'] }}</div>
-                {% endif %}
-              </td>
-              <td>{{ item['room'] }}</td>
-              <td>{{ item['category'] }}</td>
-              <td>{{ item['quantity'] }}</td>
-              <td>{{ item['next_review_date'] or '—' }}</td>
-              <td>{{ item['estimate'] }}</td>
-              <td>{{ "Needs Restock" if item['restock'] else "OK" }}</td>
-              <td>
-                <div class="actions">
-                  <a href="{{ url_for('edit_item', item_id=item['id']) }}">Edit</a>
-                  <form method="post" action="{{ url_for('delete_item', item_id=item['id']) }}" onsubmit="return confirm('Delete this item?');">
-                    <button type="submit" class="link-button">Delete</button>
-                  </form>
+        {% for item in items %}
+        <li class="item-card">
+            <div class="item-main">
+                <div class="item-title-row">
+                    <strong class="item-name">{{ item['name'] }}</strong>
+
+                    {% if item['restock'] %}
+                        <span class="badge badge-danger">Needs Restock</span>
+                    {% endif %}
                 </div>
-              </td>
-            </tr>
-          {% endfor %}
+
+                <div class="item-meta">
+                    Room: {{ item['room'] }}
+                    {% if item['category'] %} | Category: {{ item['category'] }}{% endif %}
+                    | Qty: {{ item['quantity'] }}
+                    | Est: ${{ item['estimate'] }}
+                </div>
+
+                {% if item['notes'] %}
+                <div class="item-notes">
+                    {{ item['notes'] }}
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="item-actions">
+                <a href="{{ url_for('edit_item', item_id=item['id']) }}">Edit</a>
+                <form method="post" action="{{ url_for('delete_item', item_id=item['id']) }}">
+                    <button type="submit" class="link-button">Delete</button>
+                </form>
+            </div>
+        </li>
+        {% endfor %}
         </tbody>
       </table>
     {% else %}
